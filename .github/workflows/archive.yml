@@ -1,0 +1,77 @@
+name: Verify and import original Android releases
+on:
+  push:
+    branches: [archive/android-history]
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Check archive transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/cnaghk/TeleMusic/releases/494495571 --jq '{draft: .draft, assets: [.assets[] | {id, name, size, state, digest}]}'
+          id=$(gh api repos/cnaghk/TeleMusic/releases/494495571 --jq '.assets[] | select(.name=="archive-all.zst" and .state=="uploaded" and .size==103385315) | .id')
+          if [ -z "$id" ]; then echo "::error::Transfer not complete"; exit 1; fi
+          gh api -H 'Accept: application/octet-stream' "repos/cnaghk/TeleMusic/releases/assets/$id" > history.zst
+          echo '441c065ecca8751341e61fd86ecb934bc0ed3544d474ad34ff21770d773ee203  history.zst' | sha256sum -c
+          zstd -d --long=28 history.zst -o history.bin
+      - name: Validate the 15 original binaries before release
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,zipfile,struct,json
+          expected="0.3.0:f19a92c129 0.3.0:de97de9418 0.4.0:84bd1bdf79 0.5.0:f6dd807fae 0.6.1:fd8a8a9fa5 0.7.1:e59a95d474 0.8.0:60145320 0.9.0:be9b35e233 0.10.0:f3515549d7 0.11.0:9203322267 0.12.0:663a996b7f 0.13.0:786bbd044d 0.13.1:a6a933a0b5 0.13.2:257f817846 0.13.3:a27f61c2a8"
+          items={}
+          data=Path('history.bin').read_bytes()
+          start=0
+          for pair in expected.split():
+              version,prefix=pair.split(':')
+              pos=start
+              while True:
+                  pos=data.index(b'PK\x05\x06',pos+1)
+                  length,offset,comment=struct.unpack_from('<IIH',data,pos+12)
+                  if start+length+offset==pos: break
+              end=pos+22+comment
+              raw=data[start:end]
+              start=end
+              sha=hashlib.sha256(raw).hexdigest()
+              assert sha.startswith(prefix)
+              name='TeleMusic-'+version+('-2' if version in items else '')+'.apk'
+              Path(name).write_bytes(raw)
+              with zipfile.ZipFile(name) as z:
+                  assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
+              items.setdefault(version,{})[name]=sha
+              print(name,sha)
+          assert start==len(data)
+          Path('releases.json').write_text(json.dumps(items))
+          PY
+      - name: Publish earlier versions without replacing the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: cnaghk/TeleMusic
+        run: |
+          python3 - <<'PY'
+          import json,subprocess
+          def gh(*args):
+              return subprocess.check_output(['gh',*args],text=True).strip()
+          def get(path):
+              return json.loads(gh('api','repos/cnaghk/TeleMusic/'+path))
+          for v,files in json.load(open('releases.json')).items():
+              tag='v'+v
+              releases=get('releases?per_page=100')
+              r=next((x for x in releases if x['tag_name']==tag),None)
+              if not r:
+                  text='Archived Android release. The original signed APK files are unchanged.\n\n'+ '\n\n'.join(n+'  \n'+h for n,h in files.items())
+                  gh('release','create',tag,'--title','TeleMusic '+v,'--notes',text,'--target','main','--latest=false',*files)
+                  r=get('releases/tags/'+tag)
+              assert not r['draft']
+              assert {a['name']:a['digest'] for a in r['assets']}=={n:'sha256:'+h for n,h in files.items()}
+              print(r['html_url'],flush=True)
+          print('Latest',get('releases/latest')['tag_name'])
+          PY
