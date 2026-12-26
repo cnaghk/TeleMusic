@@ -1,50 +1,20 @@
-name: Publish verified TeleMusic releases
+name: Verify public APK downloads
 on:
   push:
     branches: [archive/android-history]
+    paths: ['.github/workflows/archive.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  publish:
-    runs-on: ubuntu-24.04
-    if: github.repository == 'cnaghk/TeleMusic'
-    timeout-minutes: 12
+  verify:
+    runs-on: ubuntu-latest
     steps:
-      - name: Fetch signed public baselines
+      - name: Check both downloads without authentication
         run: |
           set -euo pipefail
-          sudo apt-get -qq update > /dev/null
-          sudo apt-get install -y -qq xdelta3
-          curl -fsSL --retry 3 'https://github.com/cnaghk/TeleMusic/releases/download/v0.13.5/TeleMusic-0.12.0-classic.apk' -o classic.apk
-          curl -fsSL --retry 3 'https://github.com/cnaghk/TeleMusic/releases/download/v0.13.5/TeleMusic-0.13.5-dev.apk' -o previous.apk
-          echo "adbd5bc8a30225a3cfb3ea0fae3c6fc41ba4e81704cf5a731b928fc6f221daa0  previous.apk" | sha256sum -c
-          echo "4b5b3634b0b8abd640b0bf9feb7a7918e405e4ff2ba4b663907956ed9b6f6272  classic.apk" | sha256sum -c
-      - name: Assemble and verify signed APKs before publishing
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: cnaghk/TeleMusic
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json,subprocess,hashlib,base64,pathlib
-          pack={"original":{"sha":"77a84f5e112b0260bd97bbeaf6257058bb4e7af0921512ff14052ebb55f4676f","oids":["41be5c53636ef19ba0b98d41b76c3c3239beb5e4","bdbe92df7f4433ecc2b73c2695a3d1ecadab500e","6a27f2a815e08bc2bf7433f314afed17bbe7c98a"]},"update":{"sha":"e7feeed8df369c3b2d5d39daaff68b51c44fe444ef11cf756a080113a3f30d09","oids":["ccfbab4f7fc65355965ca6dacec681e9f6259edf","0ed4179d605e6df4ca5b99ab3884a1b674dbd6a2","a1269589568ed6c4e7eb30bf642604ebaed1362b","26f44d238846a235cc5b74837e662bd018c3ee1f","52cdddb584208b7435871db30e48058aeb154a93","20cdc2cc8f5099f6f419d8dd22e5e020791c5a73","f5f929c78f15f55fdcd6ebd2350afee8a02b5c96","f3e0d4a9a3d74ee629397543131dc6c9db206420","192f3ff3bd314ad7a5c7443ed901248c9b3230c0"]}}
-          for name,group in pack.items():
-              raw=b''.join(base64.b64decode(subprocess.check_output(['gh','api','repos/cnaghk/TeleMusic/git/blobs/'+oid,'--jq','.content'])) for oid in group['oids'])
-              assert hashlib.sha256(raw).hexdigest()==group['sha']
-              pathlib.Path(name+'.delta').write_bytes(raw)
-          PY
-          xdelta3 -D -d -s classic.apk original.delta TeleMusic-0.12.0-android.apk
-          xdelta3 -D -d -s previous.apk update.delta TeleMusic-0.13.6.apk
-          echo "663a996b7f4f7b39d367064eee76c0776bddd94df10fe6cb1f860f33d743d33e  TeleMusic-0.12.0-android.apk" | sha256sum -c
-          echo "b1d4b6cc9843803e9996f6b48a3e2caba0f530ed6c45fd3cfb79873b586a8183  TeleMusic-0.13.6.apk" | sha256sum -c
-          verifier=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-          "$verifier" verify --print-certs TeleMusic-0.12.0-android.apk | grep -F '499b4d8c94c91013ea3efd4acb57a2c722b84123433b7f0523bb5bd7cf85f659'
-          "$verifier" verify --print-certs TeleMusic-0.13.6.apk | grep -F '826fd4038ad9f79e0cb823689ca1578e45e0ddf01da0ed6ddb389635f7e40bd3'
-          if ! gh release view v0.12.0 >/dev/null 2>&1; then
-            gh release create v0.12.0 --target main --latest=false --title 'TeleMusic 0.12.0 · Original' --notes 'Archived original Android build 15, with the original certificate and package ID. This is separate from Classic and 0.13.x.' TeleMusic-0.12.0-android.apk
-          fi
-          if ! gh release view v0.13.6 >/dev/null 2>&1; then
-            gh release create v0.13.6 --target main --latest --title 'TeleMusic 0.13.6' --notes 'Updates 0.13.x in place. The Player shows Keep vibe, Mood lift and four mood controls by default. Now playing is back. The launcher name is TeleMusic. Keep the original 0.12.0 installed to retain its data.' TeleMusic-0.13.6.apk
-          fi
-          gh release view v0.12.0 --json assets --jq '.assets[]|[.name,.digest,.size]'
-          gh release view v0.13.6 --json assets --jq '.assets[]|[.name,.digest,.size]'
+          base=https://github.com/cnaghk/TeleMusic/releases/download
+          curl -fsSL --retry 3 "$base/v0.13.6/TeleMusic-0.13.6.apk" -o update.apk
+          curl -fsSL --retry 3 "$base/v0.12.0/TeleMusic-0.12.0-android.apk" -o original.apk
+          echo 'b1d4b6cc9843803e9996f6b48a3e2caba0f530ed6c45fd3cfb79873b586a8183  update.apk' | sha256sum -c
+          echo '663a996b7f4f7b39d367064eee76c0776bddd94df10fe6cb1f860f33d743d33e  original.apk' | sha256sum -c
+          curl -fsSL --retry 3 'https://api.github.com/repos/cnaghk/TeleMusic/releases/latest' | jq -r '.tag_name, .assets[].browser_download_url'
