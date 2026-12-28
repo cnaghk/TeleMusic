@@ -1,0 +1,27 @@
+name: Publish signed Android 0.13.21
+on:
+  push:
+    branches: [release/android-0.13.21]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Verify the signed package and publish the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=TeleMusic-0.13.21.apk
+          hash=1a1a4b06b40e87d0982da3d45cf4c5183e8cf44a9a4974024bcd24736a90e888
+          echo "$hash  $apk" | sha256sum -c
+          verifier=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$verifier" verify --print-certs "$apk" | grep -F '826fd4038ad9f79e0cb823689ca1578e45e0ddf01da0ed6ddb389635f7e40bd3'
+          gh release create v0.13.21 "$apk" --target main --title 'TeleMusic 0.13.21' --notes 'Android build 37. Keep vibe follows the cover. Fixed moods use matching tracks and the player shows the DJ target and playback status.'
+          curl -fsSL --retry 4 "https://github.com/cnaghk/TeleMusic/releases/download/v0.13.21/$apk" -o downloaded.apk
+          echo "$hash  downloaded.apk" | sha256sum -c
