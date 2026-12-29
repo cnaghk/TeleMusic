@@ -1,0 +1,27 @@
+name: Publish signed Android 0.13.26
+on:
+  push:
+    branches: [release/android-0.13.26]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Verify the signed package and publish the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=TeleMusic-0.13.26.apk
+          hash=709f5c46f8320b001df38f77f7508574bcdf87f47451908618f9835fd2d1390a
+          echo "$hash  $apk" | sha256sum -c
+          verifier=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$verifier" verify --print-certs "$apk" | grep -F '826fd4038ad9f79e0cb823689ca1578e45e0ddf01da0ed6ddb389635f7e40bd3'
+          gh release create v0.13.26 "$apk" --target main --title 'TeleMusic 0.13.26' --notes 'Android build 42. Tap the car icon for large, fixed controls. Set up while parked. Auto-entry, GPS speed and music by place are off by default. Motion DJ can estimate speed changes from a mounted phone without GPS. Includes two bottom players and a split-screen shortcut on supported devices.'
+          curl -fsSL --retry 4 "https://github.com/cnaghk/TeleMusic/releases/download/v0.13.26/$apk" -o downloaded.apk
+          echo "$hash  downloaded.apk" | sha256sum -c
