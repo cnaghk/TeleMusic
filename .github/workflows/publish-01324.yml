@@ -1,0 +1,27 @@
+name: Publish signed Android 0.13.24
+on:
+  push:
+    branches: [release/android-0.13.24]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Verify the signed package and publish the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=TeleMusic-0.13.24.apk
+          hash=64fc2935b8acde984b1a1d97c6491832b194bdc30b7910107744eebf4cffddc9
+          echo "$hash  $apk" | sha256sum -c
+          verifier=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$verifier" verify --print-certs "$apk" | grep -F '826fd4038ad9f79e0cb823689ca1578e45e0ddf01da0ed6ddb389635f7e40bd3'
+          gh release create v0.13.24 "$apk" --target main --title 'TeleMusic 0.13.24' --notes 'Android build 40. Analyze local music in the background, save each song in SQLite and reuse results across all four DJ moods and app restarts.'
+          curl -fsSL --retry 4 "https://github.com/cnaghk/TeleMusic/releases/download/v0.13.24/$apk" -o downloaded.apk
+          echo "$hash  downloaded.apk" | sha256sum -c
