@@ -1,0 +1,25 @@
+name: Publish TeleMusic Windows 0.13.28
+on:
+  push:
+    branches: [release/windows-0.13.28]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Publish the verified Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=TeleMusic-0.13.28-Windows-x64-Setup.exe
+          hash=7fde0b3d2fa1a88e8d13f4c4c6348274665e111b396afd4b2d5828a17f659761
+          echo "$hash  $name" | sha256sum -c
+          gh release create v0.13.28-windows "$name" --target main --latest=false --title 'TeleMusic 0.13.28 for Windows x64' --notes 'Windows 10 and 11 x64. Install over 0.13.27. Drag the borders between the panes or above playback controls. Double-click to reset. Track details fit below the cover. Updated beat analysis checks three sections and rebuilds the local index in the background. Manual moods take priority. Metadata, thumbnail and analysis decoders run separately from the player. This Windows installer is unsigned.'
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 "https://github.com/cnaghk/TeleMusic/releases/download/v0.13.28-windows/$name" -o downloaded.exe
+          echo "$hash  downloaded.exe" | sha256sum -c
