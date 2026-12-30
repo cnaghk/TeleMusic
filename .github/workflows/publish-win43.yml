@@ -1,0 +1,25 @@
+name: Publish TeleMusic Windows 0.13.27
+on:
+  push:
+    branches: [release/windows-0.13.27]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Publish the verified Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=TeleMusic-0.13.27-Windows-x64-Setup.exe
+          hash=96200215fe4134a8495c2c8325e1088375e32f645620d4ecc79b8514713d1525
+          echo "$hash  $name" | sha256sum -c
+          gh release create v0.13.27-windows "$name" --target main --latest=false --title 'TeleMusic 0.13.27 for Windows x64' --notes 'Windows 10 and 11 x64. Install over 0.13.26. Maximized windows respect the taskbar. Choose one or more drives in Library. Scans skip invalid and unusually small files and tracks shorter than two minutes. Added Ogg, Opus and AIFF analysis. This Windows installer is unsigned.'
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 "https://github.com/cnaghk/TeleMusic/releases/download/v0.13.27-windows/$name" -o downloaded.exe
+          echo "$hash  downloaded.exe" | sha256sum -c
