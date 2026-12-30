@@ -1,0 +1,28 @@
+name: Publish TeleMusic Windows
+on:
+  push:
+    branches: [release/windows-0.13.26]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'cnaghk/TeleMusic'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Verify and attach Windows setup to 0.13.26
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=TeleMusic-0.13.26-Windows-x64-Setup.exe
+          hash=80c073bef61020715af999bb44d51894e2abb092eafe6413388a5a56d0617c75
+          echo "$hash  $name" | sha256sum -c
+          if ! gh release view v0.13.26 --json assets --jq '.assets[].name' | grep -Fx "$name"; then
+            gh release upload v0.13.26 "$name"
+          fi
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 "https://github.com/cnaghk/TeleMusic/releases/download/v0.13.26/$name" -o downloaded.exe
+          echo "$hash  downloaded.exe" | sha256sum -c
+          gh release view v0.13.26 --json assets --jq '.assets[].name' | grep -Fx TeleMusic-0.13.26.apk
